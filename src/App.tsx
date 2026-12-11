@@ -23,6 +23,7 @@ import {
   resolveExactProductImage,
   isAuthenticProductImageUrl,
 } from './utils/productImageGenerator';
+import { isCosmeticOrPersonalCare } from './utils/productClassifier';
 import {
   fetchProductsFromSupabase,
   fetchScanHistoryFromSupabase,
@@ -43,17 +44,29 @@ import { CompareScreen } from './components/screens/CompareScreen';
 import { HistoryScreen } from './components/screens/HistoryScreen';
 import { ProfileScreen } from './components/screens/ProfileScreen';
 
-const ensureAccurateProductImage = (p: Product): Product => ({
-  ...p,
-  image: isAuthenticProductImageUrl(p.image)
-    ? p.image
-    : resolveExactProductImage({
-        name: p.name,
-        brand: p.brand,
-        category: p.category,
-        type: p.type,
-      }),
-});
+const ensureAccurateProductImage = (p: Product): Product => {
+  const isPersonalCare = isCosmeticOrPersonalCare(p);
+  const normalizedType: ProductType = isPersonalCare ? 'cosmetics' : p.type;
+  const normalizedCategory =
+    isPersonalCare && p.category === 'Packaged Grocery & Staples'
+      ? 'Personal Care & Cosmetics'
+      : p.category;
+
+  return {
+    ...p,
+    type: normalizedType,
+    category: normalizedCategory,
+    nutrition: isPersonalCare ? undefined : p.nutrition,
+    image: isAuthenticProductImageUrl(p.image)
+      ? p.image
+      : resolveExactProductImage({
+          name: p.name,
+          brand: p.brand,
+          category: normalizedCategory,
+          type: normalizedType,
+        }),
+  };
+};
 
 export default function App() {
   // Navigation & View state

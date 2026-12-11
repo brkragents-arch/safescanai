@@ -10,6 +10,10 @@ import {
   resolveExactProductImage,
   isAuthenticProductImageUrl,
 } from '../utils/productImageGenerator';
+import {
+  isCosmeticOrPersonalCare,
+  PERSONAL_CARE_COSMETIC_REGEX,
+} from '../utils/productClassifier';
 
 export interface QuickCommerceCatalogItem extends LiveSearchResultItem {
   subCategory: string;
@@ -994,6 +998,26 @@ const RAW_QUICK_COMMERCE_CATALOG: QuickCommerceCatalogItem[] = [
     availableOn: ['blinkit', 'instamart', 'amazon'],
     searchKeywords: ['medimix', 'medimix soap', 'ayurvedic soap', 'herbal soap', 'soap', 'bathing bar'],
   },
+  {
+    id: 'qc_khadi_natural_herbal_soap',
+    name: 'Khadi Natural Herbal Bathing Soap (Sandalwood, Rose & Neem)',
+    brand: 'Khadi Natural Healthcare',
+    barcode: '8906014450123',
+    image: '',
+    ingredientsText: 'Aqua, Glycerin, Cocos Nucifera (Coconut) Oil, Olea Europaea (Olive) Oil, Santalum Album (Sandalwood) Oil, Azadirachta Indica (Neem) Extract, Rosa Damascena (Rose) Water, Sodium Hydroxide, Parfum (Essential Oil Fragrance)',
+    category: 'Soaps & Body Wash',
+    subCategory: 'Soaps & Body Wash',
+    type: 'cosmetics',
+    packSize: '125 g Bar',
+    blinkitPrice: '₹95',
+    instamartPrice: '₹92',
+    blinkitEta: '9 mins',
+    instamartEta: '11 mins',
+    blinkitUrl: buildBlinkitSearchUrl('Khadi Natural Herbal Soap'),
+    instamartUrl: buildInstamartSearchUrl('Khadi Natural Herbal Soap'),
+    availableOn: ['blinkit', 'instamart', 'amazon'],
+    searchKeywords: ['khadi', 'khadi natural', 'khadi soap', 'herbal soap', 'ayurvedic soap', 'soap'],
+  },
 
   // =====================================================================
   // 13. TOOTHPASTE & ORAL CARE (COSMETICS)
@@ -1338,6 +1362,14 @@ export function synthesizeExactBlinkitInstamartMatches(
     price2 = '₹55';
     ingredients1 = `Farm Fresh ${titleQuery}, Natural Dietary Fiber, Potassium, Quercetin & Phytonutrient Antioxidants, Vitamin C`;
     ingredients2 = `Certified Organic Hydroponic / Residue-Free ${titleQuery}, Natural Micronutrients, Soluble & Insoluble Plant Fiber`;
+  } else if (PERSONAL_CARE_COSMETIC_REGEX.test(q)) {
+    type = 'cosmetics';
+    subCategory = 'Personal Care & Cosmetics';
+    packSize = '100 g / 100 ml Pack';
+    price1 = '₹149';
+    price2 = '₹199';
+    ingredients1 = `Aqua, Vegetable Glycerin, Cocamidopropyl Betaine, Botanical Extracts (${titleQuery} Blend), Niacinamide, Tocopheryl Acetate (Vitamin E), Citric Acid, Phenoxyethanol, Parfum (Fragrance)`;
+    ingredients2 = `Aqua, Vegetable Glycerin, Aloe Barbadensis Leaf Extract, Squalane, Panthenol (Pro-Vitamin B5), Allantoin, Tocopherol (Vitamin E), Sodium Benzoate (Paraben-Free & Sulfate-Free)`;
   } else {
     type = 'food';
     subCategory = 'Packaged Grocery & Staples';
@@ -1734,9 +1766,16 @@ export function convertCatalogItemToProduct(item: QuickCommerceCatalogItem): Pro
   const hasFragrance = lowerIng.includes('perfume') || lowerIng.includes('parfum') || lowerIng.includes('fragrance');
   const hasSulfate = lowerIng.includes('lauryl sulfate') || lowerIng.includes('laureth sulfate');
 
-  // Realistic nutrition tailored to the product's ingredients
+  const isPersonalCare = isCosmeticOrPersonalCare(item);
+  const resolvedProductType: ProductType = isPersonalCare
+    ? 'cosmetics'
+    : item.type === 'fruit'
+    ? 'food'
+    : item.type;
+
+  // Realistic nutrition tailored to the product's ingredients (FOOD ONLY — never for cosmetics/personal care)
   const nutrition =
-    item.type === 'food'
+    !isPersonalCare && resolvedProductType === 'food'
       ? {
           servingSize: item.packSize || '100 g',
           calories: hasPalmOil ? 460 : hasAddedSugar ? 380 : 145,
@@ -1752,7 +1791,7 @@ export function convertCatalogItemToProduct(item: QuickCommerceCatalogItem): Pro
       : undefined;
 
   const cosmeticProfile =
-    item.type === 'cosmetics'
+    isPersonalCare || resolvedProductType === 'cosmetics'
       ? {
           drySkin: (hasSulfate ? 'caution' : 'suitable') as 'suitable' | 'caution',
           oilySkin: 'suitable' as const,
@@ -1770,8 +1809,8 @@ export function convertCatalogItemToProduct(item: QuickCommerceCatalogItem): Pro
     id: item.id,
     name: item.name,
     brand: item.brand,
-    type: item.type === 'fruit' ? 'food' : item.type,
-    category: subCat,
+    type: resolvedProductType,
+    category: isPersonalCare && subCat === 'Packaged Grocery & Staples' ? 'Personal Care & Cosmetics' : subCat,
     image: isAuthenticProductImageUrl(item.image)
       ? item.image
       : resolveExactProductImage({
