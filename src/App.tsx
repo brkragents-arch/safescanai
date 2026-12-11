@@ -23,7 +23,10 @@ import {
   resolveExactProductImage,
   isAuthenticProductImageUrl,
 } from './utils/productImageGenerator';
-import { isCosmeticOrPersonalCare } from './utils/productClassifier';
+import {
+  isCosmeticOrPersonalCare,
+  sanitizeCosmeticIngredients,
+} from './utils/productClassifier';
 import {
   fetchProductsFromSupabase,
   fetchScanHistoryFromSupabase,
@@ -52,11 +55,14 @@ const ensureAccurateProductImage = (p: Product): Product => {
       ? 'Personal Care & Cosmetics'
       : p.category;
 
+  const sanitizedIngredients = sanitizeCosmeticIngredients(p);
+
   return {
     ...p,
     type: normalizedType,
     category: normalizedCategory,
     nutrition: isPersonalCare ? undefined : p.nutrition,
+    ingredients: sanitizedIngredients,
     image: isAuthenticProductImageUrl(p.image)
       ? p.image
       : resolveExactProductImage({

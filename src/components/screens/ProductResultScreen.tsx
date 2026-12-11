@@ -30,7 +30,10 @@ import {
   resolveFallbackProductSvg,
 } from '../../utils/productImageGenerator';
 import { buildAmazonSearchUrl } from '../../services/apiClient';
-import { isCosmeticOrPersonalCare } from '../../utils/productClassifier';
+import {
+  isCosmeticOrPersonalCare,
+  sanitizeCosmeticIngredients,
+} from '../../utils/productClassifier';
 
 interface Props {
   product: Product;
@@ -49,6 +52,7 @@ export const ProductResultScreen: React.FC<Props> = ({
 }) => {
   // Strict cosmetic and personal care classification guard (e.g. toothpaste, shampoo, lotions, cosmetics)
   const isCosmeticProduct = isCosmeticOrPersonalCare(product);
+  const displayIngredients = sanitizeCosmeticIngredients(product);
 
   const effectiveCosmeticProfile =
     product.cosmeticProfile ||
@@ -93,7 +97,7 @@ export const ProductResultScreen: React.FC<Props> = ({
     !effectiveCosmeticProfile.fragranceFree &&
     userPreferences.cosmeticSensitivities.includes('Fragrance');
 
-  const avoidedIngredientHits = product.ingredients.filter((ing) =>
+  const avoidedIngredientHits = displayIngredients.filter((ing) =>
     userPreferences.avoidIngredients.some((avoid) =>
       ing.name.toLowerCase().includes(avoid.toLowerCase()) ||
       ing.inciOrAltNames.some((alt) => alt.toLowerCase().includes(avoid.toLowerCase()))
@@ -724,14 +728,14 @@ export const ProductResultScreen: React.FC<Props> = ({
               </div>
             </div>
             <span className="text-xs font-bold px-2.5 py-1 bg-amber-50 text-amber-900 border border-amber-200 rounded-lg">
-              {product.ingredients.filter((i) => i.concernLevel === 'high' || i.concernLevel === 'moderate').length} Monitored Compounds
+              {displayIngredients.filter((i) => i.concernLevel === 'high' || i.concernLevel === 'moderate').length} Monitored Compounds
             </span>
           </div>
 
           {/* Quick Screening Badges */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
             {(() => {
-              const ingNames = product.ingredients.map((i) => `${i.name} ${i.inciOrAltNames.join(' ')}`.toLowerCase()).join(' ');
+              const ingNames = displayIngredients.map((i) => `${i.name} ${i.inciOrAltNames.join(' ')}`.toLowerCase()).join(' ');
               const hasSLS = /lauryl sulfate|sls|sodium laureth sulfate/i.test(ingNames);
               const hasParabens = /paraben/i.test(ingNames);
               const hasPhthalates = /phthalate/i.test(ingNames);
@@ -816,7 +820,7 @@ export const ProductResultScreen: React.FC<Props> = ({
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-lg font-bold text-stone-900">
-              Ingredient Inspection ({product.ingredients.length})
+              Ingredient Inspection ({displayIngredients.length})
             </h2>
             <p className="text-xs text-stone-500">Tap any ingredient for toxicological & regulatory details</p>
           </div>
@@ -824,7 +828,7 @@ export const ProductResultScreen: React.FC<Props> = ({
         </div>
 
         <div className="divide-y divide-stone-100">
-          {product.ingredients.map((ing) => (
+          {displayIngredients.map((ing) => (
             <button
               key={ing.id}
               onClick={() => onOpenIngredient(ing)}
