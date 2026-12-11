@@ -895,8 +895,9 @@ function renderArtworkInsidePack(shape: PackShape, theme: VisualTheme): string {
 }
 
 /**
- * Resolves the exact first real product photograph from Blinkit, Swiggy Instamart, or Instagram
- * for the searched/selected item name.
+ * Resolves an accurate retail product photograph using a clean, product-focused query.
+ * Avoids store-banner terms ("blinkit", "instamart", "instagram") that cause search engines
+ * to return promotional ads of unrelated products.
  */
 export function resolveExactProductImage(input: ProductVisualInput): string {
   const rawName = (input.name || 'Grocery Product').trim();
@@ -906,6 +907,7 @@ export function resolveExactProductImage(input: ProductVisualInput): string {
     .replace(/\s*\([^)]*\)/g, '')
     .replace(/\s*—.*$/g, '')
     .replace(/\s*\+.*$/g, '')
+    .replace(/\b(Blinkit|Swiggy|Instamart|Retail Pack|Verified|Pack of \d+)\b/gi, '')
     .replace(/['’!]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
@@ -914,30 +916,75 @@ export function resolveExactProductImage(input: ProductVisualInput): string {
     cleanTitle = rawName.replace(/\s+/g, ' ').trim();
   }
 
-  // Include brand name if it isn't already the first word of the product title and isn't a generic placeholder
+  // Extract consumer brand only if it's meaningful and not a corporate parent holding name
   const rawBrand = (input.brand || '')
     .replace(/\s*\([^)]*\)/g, '')
     .split('/')[0]
     .split('·')[0]
-    .replace(/\b(India|Ltd|Pvt|Limited|Consumer|Products|Healthcare|Foods|Farms|Orchards|Mandi|Fresh|Blinkit|Instamart|Verified|Brand|Retail|Commercial)\b/gi, '')
+    .replace(
+      /\b(Hindustan Unilever|Unilever|HUL|Haleon|GSK|GlaxoSmithKline|ITC|Godrej Consumer|Godrej|Procter\s*&\s*Gamble|P&G|Mondelez|Reckitt|Marico|Wipro|Emami|Tata Consumer|Nestle India|PepsiCo|India|Ltd|Pvt|Limited|Consumer|Products|Healthcare|Foods|Farms|Orchards|Mandi|Fresh|Blinkit|Instamart|Swiggy|Verified|Brand|Retail|Commercial|Colgate-Palmolive)\b/gi,
+      ''
+    )
     .replace(/\s+/g, ' ')
     .trim();
 
+  const lowerTitle = cleanTitle.toLowerCase();
   const hasBrandInTitle =
     !rawBrand ||
     rawBrand.length < 2 ||
-    cleanTitle.toLowerCase().includes(rawBrand.toLowerCase());
+    lowerTitle.includes(rawBrand.toLowerCase()) ||
+    cleanTitle.split(/\s+/).length >= 3;
 
-  const baseProductQuery = hasBrandInTitle ? cleanTitle : `${rawBrand} ${cleanTitle}`;
+  let baseProductQuery = hasBrandInTitle ? cleanTitle : `${rawBrand} ${cleanTitle}`;
 
-  const storeSuffix =
-    input.storeHint === 'instamart'
-      ? 'swiggy instamart product'
-      : input.storeHint === 'instagram'
-      ? 'instagram official product pack'
-      : 'blinkit instamart product';
+  // Add a concise category noun if the title is short/brand-only (e.g. "Cinthol" -> "Cinthol soap")
+  const cat = (input.category || '').toLowerCase();
+  const qLower = baseProductQuery.toLowerCase();
+  const isFreshProduce =
+    input.type === 'fruit' || cat.includes('fresh fruit') || cat.includes('fresh vegetable');
 
-  const fullQuery = `${baseProductQuery} ${storeSuffix}`.replace(/\s+/g, ' ').trim();
+  let categoryHint = '';
+  if (isFreshProduce) {
+    if (!/fresh|fruit|vegetable/.test(qLower)) {
+      categoryHint = cat.includes('vegetable') ? 'fresh vegetable' : 'fresh fruit';
+    }
+  } else if (cat.includes('soap') || cat.includes('body wash')) {
+    if (!/soap|bar|wash|gel|syndet/.test(qLower)) categoryHint = 'soap bar';
+  } else if (cat.includes('toothpaste') || cat.includes('oral')) {
+    if (!/toothpaste|paste|mouthwash|dental/.test(qLower)) categoryHint = 'toothpaste';
+  } else if (cat.includes('shampoo') || cat.includes('hair')) {
+    if (!/shampoo|conditioner|oil|hair|dye|color|colour/.test(qLower)) {
+      categoryHint = /indica|garnier|loreal|streax|godrej expert/.test(qLower) ? 'hair color' : 'shampoo';
+    }
+  } else if (cat.includes('face wash') || cat.includes('cleanser')) {
+    if (!/face wash|cleanser|wash/.test(qLower)) categoryHint = 'face wash';
+  } else if (cat.includes('sunscreen')) {
+    if (!/sunscreen|spf|sunblock/.test(qLower)) categoryHint = 'sunscreen';
+  } else if (cat.includes('serum')) {
+    if (!/serum|drops|elixir/.test(qLower)) categoryHint = 'face serum';
+  } else if (cat.includes('moisturiz') || cat.includes('cream')) {
+    if (!/cream|lotion|moisturiz|gel/.test(qLower)) categoryHint = 'face cream';
+  } else if (cat.includes('noodle') || cat.includes('pasta')) {
+    if (!/noodle|pasta|ramen/.test(qLower)) categoryHint = 'noodles';
+  } else if (cat.includes('biscuit') || cat.includes('cookie')) {
+    if (!/biscuit|cookie|cracker/.test(qLower)) categoryHint = 'biscuits';
+  } else if (cat.includes('chip') || cat.includes('namkeen')) {
+    if (!/chip|namkeen|bhujia|snack/.test(qLower)) categoryHint = 'chips';
+  } else if (cat.includes('dairy') || cat.includes('milk')) {
+    if (!/milk|butter|paneer|curd|ghee|cheese|dahi/.test(qLower)) categoryHint = 'dairy';
+  } else if (cat.includes('tea') || cat.includes('coffee')) {
+    if (!/tea|coffee|chai/.test(qLower)) categoryHint = 'tea coffee';
+  }
+
+  const packSuffix = isFreshProduce
+    ? ''
+    : /\b(pack|bar|bottle|tube|jar|pouch|carton|box|soap|toothpaste|cream|lotion|serum|shampoo)\b/i.test(
+        `${baseProductQuery} ${categoryHint}`
+      )
+    ? 'pack'
+    : 'product pack';
+
+  const fullQuery = `${baseProductQuery} ${categoryHint} ${packSuffix}`.replace(/\s+/g, ' ').trim();
 
   const url = new URL('https://tse2.mm.bing.net/th');
   url.searchParams.set('q', fullQuery);
@@ -952,9 +999,26 @@ export function resolveExactProductImage(input: ProductVisualInput): string {
 
 export function isAuthenticProductImageUrl(url?: string): boolean {
   if (!url) return false;
+  // Reject stale Bing queries that included "blinkit" / "instamart" / "instagram" banner keywords
+  if (url.includes('mm.bing.net/th')) {
+    const lower = url.toLowerCase();
+    if (
+      lower.includes('blinkit') ||
+      lower.includes('instamart') ||
+      lower.includes('swiggy') ||
+      lower.includes('instagram')
+    ) {
+      return false;
+    }
+    return true;
+  }
   return (
-    url.includes('mm.bing.net/th') ||
+    url.includes('images.openfoodfacts.org') ||
+    url.includes('images.openbeautyfacts.org') ||
     url.includes('cdn.grofers.com') ||
+    url.includes('m.media-amazon.com') ||
+    url.includes('images-na.ssl-images-amazon.com') ||
+    url.includes('rukminim') ||
     url.includes('blinkit.com') ||
     url.includes('swiggy.com')
   );
